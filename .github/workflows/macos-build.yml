@@ -1,0 +1,45 @@
+name: macos-build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  bundle-macos:
+    runs-on: macos-13
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: haijiawe/H-Bot
+          ref: 94d70ef7
+          token: ${{ secrets.SOURCE_TOKEN }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+      - name: web dist
+        working-directory: apps/web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+      - name: build runtime sidecar
+        run: node scripts/build-sidecar.mjs
+      - name: tauri config gate
+        run: node scripts/check-tauri-conf.mjs
+      - name: bundle (dmg)
+        run: node scripts/build-desktop.mjs --bundle --skip-web
+      - name: list & hash
+        run: |
+          ls -la target/release/bundle/dmg
+          shasum -a 256 target/release/bundle/dmg/*.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hbot-macos-dmg
+          path: target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 7
